@@ -62,6 +62,8 @@ export async function loadSkillFromPath(options: {
       allowedTools: parseAllowedTools(data["allowed-tools"]),
       mcpConfig,
       lazyContent: eagerLoader,
+      triggers: data.triggers,
+      autoLoad: data.auto_load,
     }
   } catch {
     return null

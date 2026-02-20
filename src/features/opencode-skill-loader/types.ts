@@ -15,6 +15,19 @@ export interface SkillMetadata {
   metadata?: Record<string, string>
   "allowed-tools"?: string | string[]
   mcp?: SkillMcpConfig
+  triggers?: string[]
+  auto_load?: boolean
+  version?: string
+  author?: string
+  category?: string
+  tags?: string[]
+  requires_tools?: string[]
+  model_guidance?: {
+    recommended?: string
+    minimum?: string
+    notes?: string
+  }
+  based_on?: string | null
 }
 
 export interface LazyContentLoader {
@@ -35,4 +48,6 @@ export interface LoadedSkill {
   allowedTools?: string[]
   mcpConfig?: SkillMcpConfig
   lazyContent?: LazyContentLoader
+  triggers?: string[]
+  autoLoad?: boolean
 }
