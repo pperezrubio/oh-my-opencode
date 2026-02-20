@@ -32,4 +32,6 @@ export interface SkillLoadOptions {
   /** Git master configuration for watermark/co-author settings */
   gitMasterConfig?: GitMasterConfig
   disabledSkills?: Set<string>
+  /** Returns the latest user message for trigger keyword matching */
+  getLatestUserMessage?: () => string | undefined
 }

@@ -10,6 +10,7 @@ import type { Tool, Resource, Prompt } from "@modelcontextprotocol/sdk/types.js"
 import { discoverCommandsSync } from "../slashcommand/command-discovery"
 import type { CommandInfo } from "../slashcommand/types"
 import { formatLoadedCommand } from "../slashcommand/command-output-formatter"
+import { createSkillFilter } from "./filter-skills"
 
 function loadedSkillToInfo(skill: LoadedSkill): SkillInfo {
   return {
@@ -183,7 +184,8 @@ async function formatMcpCapabilities(
 export function createSkillTool(options: SkillLoadOptions = {}): ToolDefinition {
   let cachedSkills: LoadedSkill[] | null = null
   let cachedCommands: CommandInfo[] | null = options.commands ?? null
-  let cachedDescription: string | null = null
+  let cachedFilteredDescription: string | null = null
+  const skillFilter = createSkillFilter()
 
   const getSkills = async (): Promise<LoadedSkill[]> => {
     if (options.skills) return options.skills
@@ -198,29 +200,42 @@ export function createSkillTool(options: SkillLoadOptions = {}): ToolDefinition 
     return cachedCommands
   }
 
-  const buildDescription = async (): Promise<string> => {
-    if (cachedDescription) return cachedDescription
-    const skills = await getSkills()
+  const buildFilteredDescription = (skills: LoadedSkill[]): string => {
+    const filtered = skillFilter.filterVisible(skills)
+    const skillInfos = filtered.map(loadedSkillToInfo)
     const commands = getCommands()
-    const skillInfos = skills.map(loadedSkillToInfo)
-    cachedDescription = formatCombinedDescription(skillInfos, commands)
-    return cachedDescription
+    return formatCombinedDescription(skillInfos, commands)
   }
 
-  // Eagerly build description when callers pre-provide skills/commands.
+  const getDescriptionSync = (): string => {
+    const userMsg = options.getLatestUserMessage?.()
+    if (userMsg && cachedSkills) {
+      const hadNew = skillFilter.updateFromMessage(cachedSkills, userMsg)
+      if (hadNew) cachedFilteredDescription = null
+    }
+    if (!cachedFilteredDescription && cachedSkills) {
+      cachedFilteredDescription = buildFilteredDescription(cachedSkills)
+    }
+    return cachedFilteredDescription ?? TOOL_DESCRIPTION_PREFIX
+  }
+
+  // Eagerly build description when callers pre-provide skills/commands (no async discovery).
   if (options.skills !== undefined) {
-    const skillInfos = options.skills.map(loadedSkillToInfo)
+    cachedSkills = options.skills
+    const filtered = skillFilter.filterVisible(options.skills)
+    const skillInfos = filtered.map(loadedSkillToInfo)
     const commandsForDescription = options.commands ?? []
-    cachedDescription = formatCombinedDescription(skillInfos, commandsForDescription)
+    cachedFilteredDescription = formatCombinedDescription(skillInfos, commandsForDescription)
   } else if (options.commands !== undefined) {
-    cachedDescription = formatCombinedDescription([], options.commands)
+    cachedFilteredDescription = formatCombinedDescription([], options.commands)
   } else {
-    void buildDescription()
+    // Kick off async skill loading; description built on first access via getDescriptionSync
+    void getSkills()
   }
 
   return tool({
     get description() {
-      return cachedDescription ?? TOOL_DESCRIPTION_PREFIX
+      return getDescriptionSync()
     },
     args: {
       name: tool.schema.string().describe("The skill or command name (e.g., 'code-review' or 'publish'). Use without leading slash for commands."),
