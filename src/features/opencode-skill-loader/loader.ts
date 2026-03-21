@@ -130,3 +130,8 @@ export async function discoverGlobalAgentsSkills(): Promise<LoadedSkill[]> {
   const agentsGlobalDir = join(homedir(), ".agents", "skills")
   return loadSkillsFromDir({ skillsDir: agentsGlobalDir, scope: "user" })
 }
+
+export async function discoverPoolSkills(directory?: string): Promise<LoadedSkill[]> {
+  const poolDir = join(directory ?? process.cwd(), ".claude", "skills-pool")
+  return loadSkillsFromDir({ skillsDir: poolDir, scope: "project" })
+}

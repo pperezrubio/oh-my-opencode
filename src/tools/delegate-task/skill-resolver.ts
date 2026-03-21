@@ -1,6 +1,7 @@
 import type { GitMasterConfig, BrowserAutomationProvider } from "../../config/schema"
 import { resolveMultipleSkillsAsync } from "../../features/opencode-skill-loader/skill-content"
-import { discoverSkills } from "../../features/opencode-skill-loader"
+import { discoverSkills, discoverPoolSkills } from "../../features/opencode-skill-loader"
+import { extractSkillTemplate } from "../../features/opencode-skill-loader/skill-content"
 
 export async function resolveSkillContent(
   skills: string[],
@@ -11,10 +12,31 @@ export async function resolveSkillContent(
   }
 
   const { resolved, notFound } = await resolveMultipleSkillsAsync(skills, options)
+
+  // Fallback: check .claude/skills-pool/ for skills not found in scanned paths
   if (notFound.length > 0) {
-    const allSkills = await discoverSkills({ includeClaudeCodePaths: true, directory: options?.directory })
-    const available = allSkills.map(s => s.name).join(", ")
-    return { content: undefined, contents: [], error: `Skills not found: ${notFound.join(", ")}. Available: ${available}` }
+    const poolSkills = await discoverPoolSkills(options?.directory)
+    const poolMap = new Map(poolSkills.map(s => [s.name, s]))
+    const stillNotFound: string[] = []
+
+    for (const name of notFound) {
+      const poolSkill = poolMap.get(name)
+      if (poolSkill) {
+        const template = await extractSkillTemplate(poolSkill)
+        resolved.set(name, template)
+      } else {
+        stillNotFound.push(name)
+      }
+    }
+
+    if (stillNotFound.length > 0) {
+      const allSkills = await discoverSkills({ includeClaudeCodePaths: true, directory: options?.directory })
+      const available = [
+        ...allSkills.map(s => s.name),
+        ...poolSkills.map(s => `${s.name} (pool)`),
+      ].join(", ")
+      return { content: undefined, contents: [], error: `Skills not found: ${stillNotFound.join(", ")}. Available: ${available}` }
+    }
   }
 
   const contents = Array.from(resolved.values())
